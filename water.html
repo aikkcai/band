@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<title>圖片水印工具</title>
+<style>
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body {
+        background: #111;
+        color: #fff;
+        font-family: "Microsoft YaHei", sans-serif;
+        overflow: hidden;
+    }
+    #canvas {
+        display: block;
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        max-width: 92%;
+        max-height: 85%;
+        box-shadow: 0 0 30px rgba(0,0,0,0.8);
+    }
+    .ui {
+        position: fixed;
+        top: 15px;
+        left: 15px;
+        background: rgba(0,0,0,0.85);
+        padding: 20px;
+        border-radius: 12px;
+        width: 320px;
+        z-index: 100;
+        backdrop-filter: blur(10px);
+    }
+    label {
+        display: block;
+        margin: 12px 0 6px;
+        font-size: 14px;
+    }
+    input[type="range"] {
+        width: 100%;
+    }
+    input[type="text"], input[type="color"] {
+        width: 100%;
+        padding: 8px;
+        margin-bottom: 10px;
+        border-radius: 6px;
+        border: none;
+    }
+    button {
+        margin-top: 15px;
+        padding: 10px 20px;
+        background: #00cc99;
+        color: white;
+        border: none;
+        border-radius: 8px;
+        cursor: pointer;
+        width: 100%;
+    }
+    button:hover { background: #00ffaa; }
+</style>
+</head>
+<body>
+
+<canvas id="canvas"></canvas>
+
+<div class="ui">
+    <input type="file" id="upload" accept="image/*"><br><br>
+    
+    <label>水印文字：</label>
+    <input type="text" id="watermarkText" value="Alice Siu" maxlength="50">
+    
+    <label>文字顏色：</label>
+    <input type="color" id="color" value="#ffffff">
+    
+    <label>大小：<span id="sizeValue">80</span></label>
+    <input type="range" id="size" min="20" max="300" value="80">
+    
+    <label>X 位置：<span id="xValue">50</span>%</label>
+    <input type="range" id="posX" min="0" max="100" value="50">
+    
+    <label>Y 位置：<span id="yValue">80</span>%</label>
+    <input type="range" id="posY" min="0" max="100" value="80">
+    
+    <label>透明度：<span id="opacityValue">0.6</span></label>
+    <input type="range" id="opacity" min="0" max="1" step="0.01" value="0.6">
+    
+    <label>旋轉角度：<span id="rotateValue">0</span>°</label>
+    <input type="range" id="rotate" min="-45" max="45" value="0">
+    
+    <button id="download">下載加水印圖片</button>
+</div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const upload = document.getElementById('upload');
+
+const textInput = document.getElementById('watermarkText');
+const colorInput = document.getElementById('color');
+const sizeSlider = document.getElementById('size');
+const posXSlider = document.getElementById('posX');
+const posYSlider = document.getElementById('posY');
+const opacitySlider = document.getElementById('opacity');
+const rotateSlider = document.getElementById('rotate');
+
+const sizeValue = document.getElementById('sizeValue');
+const xValue = document.getElementById('xValue');
+const yValue = document.getElementById('yValue');
+const opacityValue = document.getElementById('opacityValue');
+const rotateValue = document.getElementById('rotateValue');
+
+let originalImg = null;
+
+// 更新顯示數值
+function updateValues() {
+    sizeValue.textContent = sizeSlider.value;
+    xValue.textContent = posXSlider.value;
+    yValue.textContent = posYSlider.value;
+    opacityValue.textContent = parseFloat(opacitySlider.value).toFixed(2);
+    rotateValue.textContent = rotateSlider.value;
+}
+
+// 重新繪製
+function redraw() {
+    if (!originalImg) return;
+    
+    // 清空並畫原圖
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(originalImg, 0, 0, canvas.width, canvas.height);
+    
+    // 設定水印樣式
+    const fontSize = parseInt(sizeSlider.value);
+    ctx.font = `bold ${fontSize}px Arial`;
+    ctx.fillStyle = colorInput.value;
+    ctx.globalAlpha = parseFloat(opacitySlider.value);
+    
+    const text = textInput.value || "水印";
+    const metrics = ctx.measureText(text);
+    const textWidth = metrics.width;
+    
+    // 計算位置（百分比轉實際座標）
+    const x = (posXSlider.value / 100) * canvas.width;
+    const y = (posYSlider.value / 100) * canvas.height;
+    
+    // 旋轉
+    const angle = parseFloat(rotateSlider.value) * Math.PI / 180;
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(angle);
+    
+    // 畫文字（中心點對齊）
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(text, 0, 0);
+    
+    ctx.restore();
+    ctx.globalAlpha = 1;
+}
+
+upload.onchange = e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    
+    const reader = new FileReader();
+    reader.onload = ev => {
+        const img = new Image();
+        img.onload = () => {
+            originalImg = img;
+            
+            // 調整畫布大小
+            const maxW = window.innerWidth * 0.9;
+            const maxH = window.innerHeight * 0.82;
+            const ratio = Math.min(maxW / img.width, maxH / img.height);
+            
+            canvas.width = Math.floor(img.width * ratio);
+            canvas.height = Math.floor(img.height * ratio);
+            
+            redraw();
+        };
+        img.src = ev.target.result;
+    };
+    reader.readAsDataURL(file);
+};
+
+// 所有控制項即時更新
+[sizeSlider, posXSlider, posYSlider, opacitySlider, rotateSlider, textInput, colorInput].forEach(el => {
+    el.addEventListener('input', () => {
+        updateValues();
+        redraw();
+    });
+});
+
+// 下載功能
+document.getElementById('download').onclick = () => {
+    if (!originalImg) {
+        alert("請先上傳圖片！");
+        return;
+    }
+    const link = document.createElement('a');
+    link.download = '加水印圖片.png';
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+};
+
+// 初始化數值顯示
+updateValues();
+</script>
+</body>
+</html>
